@@ -23,6 +23,7 @@ import { RemoteCli } from "./lib/remote-cli.js";
 import { createContactPicker } from "./lib/contacts-ui.js";
 import { $, BRAVE_BLE_FLAG, CANCEL_MESSAGES, createFlow, createLog, escapeHtml, fetchJSON, installCopyButtons, loadDataset, setProgress, showConnectError, showError } from "./lib/flow.js";
 import { BEST_PRACTICE, formatRadio, roleLabel } from "./lib/checks.js";
+import { createRegionView } from "./lib/region-map.js";
 import { scopesForPoint } from "./lib/scopes.js";
 
 const ui = {
@@ -575,15 +576,21 @@ async function renderDefaults() {
     console.error(e);
   }
 
-  let marker = null, highlight = null, seq = 0;
+  // The regions: faint outlines with their names from the start, and for a
+  // clicked point the popup that names the regions there (lib/region-map.js).
+  const regionViewPromise = datasetPromise.then(ds => createRegionView(map, ds));
+  regionViewPromise.catch(e => console.error(e));
+
+  let marker = null, seq = 0;
   map.on("click", async e => {
     const mySeq = ++seq;
     if (marker) marker.setLatLng(e.latlng);
     else marker = L.circleMarker(e.latlng, { radius: 4, color: "#0a1830", weight: 1, fillColor: "#ffffff", fillOpacity: 1, interactive: false, pane: "markerPane" }).addTo(map);
     const ds = await datasetPromise;
+    const regionView = await regionViewPromise;
     if (mySeq !== seq) return;
     const res = scopesForPoint(ds, e.latlng.lat, e.latlng.lng);
-    if (highlight) { map.removeLayer(highlight); highlight = null; }
+    regionView.show(e.latlng, res);
     if (!res.hits.length) {
       ui.defaultsCli.hidden = true;
       ui.defaultsCliTitle.hidden = true;
@@ -591,7 +598,6 @@ async function renderDefaults() {
       ui.defaultsHint.hidden = false;
       return;
     }
-    highlight = L.geoJSON(res.features, { interactive: false, style: { className: "mcdk-region", color: "#ffffff", weight: 1.25, fillColor: "#ffffff", fillOpacity: 0.1, opacity: 1 } }).addTo(map);
     ui.defaultsCli.innerHTML =
       cliBlock("Firmware 1.16.0+", res.cli.firmware_1_16_0_plus) +
       cliBlock("Firmware 1.12.0 - 1.15.0", res.cli.firmware_1_12_0_to_1_15_0);

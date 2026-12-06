@@ -185,6 +185,37 @@ th { color: var(--muted); font-weight: 600; }
 .mcdk-city-popup-body dt { color: var(--muted); }
 .mcdk-city-popup-body dd { margin: 0; }
 .mcdk-city-popup-body p { margin: .4rem 0 0; font-size: .85rem; }
+/* Leaflet listens for focus on a path that has a tooltip, and Chrome then
+   focuses the path on a click and draws a ring around its bounding box. Paths
+   are not in the tab order, so no keyboard focus is hidden by this. */
+.leaflet-container path.leaflet-interactive:focus { outline: none; }
+/* The popup that names the regions at a clicked point (lib/region-map.js). */
+.mcdk-region-popup-body h4 { margin: 0 0 .4rem; color: var(--accent-2); font-size: 1rem; }
+.mcdk-region-popup-body p { margin: .5rem 0 0; font-size: .82rem; color: var(--muted); }
+.mcdk-region-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
+.mcdk-region-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem;
+  width: 100%;
+  padding: .3rem .5rem;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 3px;
+  font: inherit;
+  font-size: .9rem;
+  text-align: left;
+  cursor: pointer;
+}
+.mcdk-region-row:hover { background: var(--panel); }
+.mcdk-region-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.mcdk-region-row[aria-pressed="true"] { background: var(--panel); border-left-color: var(--text); font-weight: 600; }
+@media (pointer: coarse) {
+  .mcdk-region-row { padding-top: .65rem; padding-bottom: .65rem; } /* a finger-sized row */
+}
 .leaflet-popup-content-wrapper {
   background: var(--panel-2);
   color: var(--text);
