@@ -69,6 +69,10 @@
   const cityError = document.getElementById("cityError");
   const cityConfirm = document.getElementById("cityConfirm");
   const cityCancel = document.getElementById("cityCancel");
+  const dagiPicker = document.getElementById("dagiPicker");
+  const dagiSelect = document.getElementById("dagiKommune");
+  const dagiInsert = document.getElementById("dagiInsert");
+  const dagiNote = document.getElementById("dagiNote");
 
   if (!mapEl || typeof L === "undefined") return;
 
@@ -313,12 +317,22 @@
       });
       return;
     }
+    adoptNewPolygon(layer);
+  });
+
+  // A new region polygon that is on the map but not yet in the editor, drawn
+  // by hand or inserted from DAGI: ask which region it is and take it in, or
+  // drop it if the user cancels. `opts.name` is offered as the name of a new
+  // region; `opts.done(key)` runs afterwards (key is null on cancel).
+  function adoptNewPolygon(layer, opts) {
+    opts = opts || {};
     // Freshly drawn layers come in without a feature; add one.
     layer.feature = layer.feature || { type: "Feature", properties: {}, geometry: null };
     promptForKey(null, key => {
       if (!key) {
         regionsLayer.removeLayer(layer);
         map.removeLayer(layer);
+        if (opts.done) opts.done(null);
         return;
       }
       layer.feature.properties = layer.feature.properties || {};
@@ -331,8 +345,67 @@
       rebuildRegionToggles();
       restack();
       setStatus("Tilfoejet " + key + ".");
+      if (opts.done) opts.done(key);
+    }, opts.name);
+  }
+
+  // --- Start from a kommune outline (DAGI) ---------------------------------
+  // The outlines (dagi/dagi-kommune.json, 130 KB compressed) and lib/dagi.js
+  // are only fetched when the picker is opened. An inserted outline then goes
+  // through the same dialogs as a polygon drawn by hand, with the kommune's
+  // name offered as the region's name.
+  let dagiReady = null;
+  function loadDagi() {
+    if (!dagiReady) {
+      dagiReady = Promise.all([fetchJSON("dagi/dagi-kommune.json"), import("./lib/dagi.js")])
+        .then(([asset, lib]) => { lib.checkAsset(asset); return { asset, lib }; });
+      dagiReady.catch(() => { dagiReady = null; }); // a later try fetches again
+    }
+    return dagiReady;
+  }
+  if (dagiPicker) {
+    dagiPicker.addEventListener("toggle", async () => {
+      if (!dagiPicker.open || !dagiSelect.disabled) return;
+      try {
+        const { asset, lib } = await loadDagi();
+        if (!dagiSelect.disabled) return; // opened twice while it was loading
+        dagiSelect.options[0].textContent = "Vælg kommune…";
+        for (const k of lib.kommuneList(asset)) {
+          const opt = document.createElement("option");
+          opt.value = k.code;
+          opt.textContent = k.name;
+          dagiSelect.appendChild(opt);
+        }
+        dagiSelect.disabled = false;
+        dagiNote.textContent = "";
+      } catch (err) {
+        console.error(err);
+        dagiNote.textContent = "Kommunegrænserne kunne ikke hentes. Luk feltet og åbn det igen for at prøve en gang til.";
+      }
     });
-  });
+    dagiSelect.addEventListener("change", () => { dagiInsert.disabled = !dagiSelect.value; });
+    dagiInsert.addEventListener("click", async () => {
+      const { asset, lib } = await loadDagi();
+      const outline = lib.kommuneOutline(asset, dagiSelect.value);
+      if (!outline) return;
+      const layer = L.geoJSON({ type: "Feature", properties: {}, geometry: outline.geometry }).getLayers()[0];
+      layer.setStyle(styleForKey(null));
+      layer.addTo(map);
+      map.fitBounds(layer.getBounds(), { padding: [20, 20] });
+      // Said before the dialogs, so the user knows what the outline covers
+      // while naming it.
+      dagiNote.textContent = (outline.name + ": " + outline.vertexCount + " punkter. " + lib.leftOutText(outline)).trim();
+      adoptNewPolygon(layer, {
+        name: outline.name,
+        done: key => {
+          if (!key) { dagiNote.textContent = ""; return; }
+          // The credit the licence requires follows the outline out of the
+          // editor: in the GeoJSON download and in the change block.
+          layer.feature.properties.source = lib.sourceNote(outline, asset.credit);
+        }
+      });
+    });
+  }
 
   // A reshaped polygon may have changed place in the size order.
   map.on("pm:globaleditmodetoggled", e => { if (!e.enabled) restack(); });
@@ -397,8 +470,10 @@
 
   // Key-modal handling.
   let keyResolver = null;
-  function promptForKey(preselect, cb) {
+  let newRegionNameOffer = ""; // what "+ Ny region…" starts the name on
+  function promptForKey(preselect, cb, nameOffer) {
     keyResolver = cb;
+    newRegionNameOffer = nameOffer || "";
     rebuildKeySelect(preselect && (regions[preselect] || proposedRegions[preselect]) ? preselect : null);
     if (!preselect) keySelect.selectedIndex = 0;
     keyModal.hidden = false;
@@ -432,16 +507,28 @@
   // The scope follows the name (Nørre Åby -> dk-noerre-aaby) until the user
   // writes one of their own; emptying the field hands it back to the name.
   let nrKeyEdited = false;
+  function takenRegionKeys() {
+    return [...Object.keys(regions), ...Object.keys(proposedRegions)];
+  }
   function openNewRegionModal() {
-    nrKey.value = "";
-    nrName.value = "";
-    nrError.textContent = "";
+    nrName.value = newRegionNameOffer;
+    nrKey.value = suggestRegionKey(nrName.value);
+    // With an offered name the scope is already filled in, so say at once if
+    // it cannot be used (a kommune whose town already is a region).
+    nrError.textContent = (nrKey.value && regionKeyProblem(nrKey.value, takenRegionKeys())) || "";
     nrKeyEdited = false;
     newRegionModal.hidden = false;
     nrName.focus();
+    nrName.select();
   }
-  nrName.addEventListener("input", () => { if (!nrKeyEdited) nrKey.value = suggestRegionKey(nrName.value); });
-  nrKey.addEventListener("input", () => { nrKeyEdited = nrKey.value.trim() !== ""; });
+  nrName.addEventListener("input", () => {
+    if (!nrKeyEdited) nrKey.value = suggestRegionKey(nrName.value);
+    nrError.textContent = "";
+  });
+  nrKey.addEventListener("input", () => {
+    nrKeyEdited = nrKey.value.trim() !== "";
+    nrError.textContent = "";
+  });
   function closeNewRegionModal(savedKey) {
     newRegionModal.hidden = true;
     if (savedKey) {
@@ -456,7 +543,7 @@
     const key = nrKey.value.trim().toLowerCase();
     const name = nrName.value.trim();
     if (!name) { nrError.textContent = "Navn er påkrævet."; return; }
-    const problem = regionKeyProblem(key, [...Object.keys(regions), ...Object.keys(proposedRegions)]);
+    const problem = regionKeyProblem(key, takenRegionKeys());
     if (problem) { nrError.textContent = problem; return; }
     proposedRegions[key] = { name };
     closeNewRegionModal(key);
@@ -565,7 +652,7 @@
       rc.filter(c => c.change === "NEW"),
       rc.filter(c => c.change === "MODIFIED"),
       rc.filter(c => c.change === "DELETED"),
-      c => formatRegionEntry(c.region, nameForRegion(c.region), c.geometry),
+      c => (c.source ? "// (" + c.source + ")\n" : "") + formatRegionEntry(c.region, nameForRegion(c.region), c.geometry),
       c => c.region
     );
     const cSec = fileSection(
@@ -656,10 +743,11 @@
       const key = gj.properties && gj.properties.region;
       if (!key) return;
       const currentGeom = JSON.stringify(gj.geometry);
+      // `source` is set on an outline inserted from DAGI (see loadDagi).
       if (!l._origKey) {
-        changes.push(buildChange("NEW", key, gj.geometry));
+        changes.push(buildChange("NEW", key, gj.geometry, undefined, gj.properties.source));
       } else if (l._origKey !== key || l._origGeom !== currentGeom) {
-        changes.push(buildChange("MODIFIED", key, gj.geometry, l._origKey));
+        changes.push(buildChange("MODIFIED", key, gj.geometry, l._origKey, gj.properties.source));
       }
     });
     deletedOriginals.forEach(d => {
@@ -668,9 +756,9 @@
     return changes;
   }
 
-  function buildChange(change, region, geometry, oldRegion) {
+  function buildChange(change, region, geometry, oldRegion, source) {
     const stats = geomStats(geometry);
-    return { change, region, oldRegion, geometry, vertexCount: stats.vertexCount, center: stats.center };
+    return { change, region, oldRegion, geometry, source, vertexCount: stats.vertexCount, center: stats.center };
   }
 
   function geomStats(geom) {

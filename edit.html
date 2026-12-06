@@ -26,7 +26,20 @@
     <h2>Region-editor</h2>
     <p>Tegn nye region-polygoner eller ret eksisterende. Hver gang du tegner et nyt polygon, bliver du bedt om at vælge hvilken region (<code>dk-xx</code>) den hører til. Du kan også flytte hjørner på eksisterende polygoner.</p>
     <p>Du kan også placere byer ved at tegne et punkt, hvorefter du bliver bedt om navn, scope og chat-kanal.</p>
+    <p>Skal regionen følge en kommune, kan du starte fra kommunegrænsen lige over kortet og rette den til.</p>
     <p>Når du er færdig, brug <strong>Kopier</strong> eller <strong>Download</strong> nederst. Ellers gå tilbage til <a href="index.html">forsiden</a></p>
+
+    <details class="editor-dagi" id="dagiPicker">
+      <summary>Start fra en kommunegrænse</summary>
+      <p class="muted">Vælg en kommune, så bliver dens grænse sat ind som en ny polygon. Det er et udgangspunkt: du bestemmer selv navn og scope, og du kan flytte hjørnerne bagefter.</p>
+      <div class="editor-toolbar">
+        <label for="dagiKommune">Kommune</label>
+        <select id="dagiKommune" disabled><option value="">Henter kommuner…</option></select>
+        <button type="button" id="dagiInsert" disabled>Indsæt omrids</button>
+      </div>
+      <p class="editor-dagi-note" id="dagiNote" aria-live="polite"></p>
+      <p class="muted editor-dagi-credit">Indeholder data fra Klimadatastyrelsen, DAGI, november 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> — data bearbejdet (forenklet, højst 60 m fra registrets grænse; <a href="https://dataforsyningen.dk/terms" target="_blank" rel="noopener">vilkår</a>).</p>
+    </details>
 
     <div id="editor-map" class="editor-map"></div>
 

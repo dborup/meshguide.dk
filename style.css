@@ -368,6 +368,35 @@ th { color: var(--muted); font-weight: 600; }
 }
 .editor-handoff { margin-top: .75rem; font-size: .9rem; }
 
+/* Start from a kommune outline (DAGI), above the editor map */
+.editor-dagi {
+  margin-top: 1rem;
+  padding: .7rem 1rem;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.editor-dagi summary { cursor: pointer; color: var(--accent-2); font-weight: 600; }
+.editor-dagi[open] summary { margin-bottom: .6rem; }
+.editor-dagi .editor-toolbar { margin-top: .6rem; }
+.editor-dagi label { color: var(--muted); font-size: .9rem; }
+.editor-dagi select {
+  flex: 1 1 12rem;
+  max-width: 22rem;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: .45rem .5rem;
+  font: inherit;
+}
+.editor-dagi .editor-toolbar button { background: var(--panel); }
+.editor-dagi .editor-toolbar button:disabled { opacity: .5; cursor: default; }
+.editor-dagi-note { margin: .6rem 0 0; color: var(--hl); font-size: .9rem; }
+.editor-dagi-note:empty { display: none; }
+.editor-dagi-credit { margin-top: .6rem; font-size: .8rem; }
+
 /* Modal */
 .modal-backdrop {
   position: fixed;

@@ -40,9 +40,11 @@ lib/scopes.js     scope-motoren: hit-test, nabo-udledning, scope-hierarki, regio
 lib/region-info.js  regionernes navne og størrelser til kortet (rene funktioner, testet i tools/)
 lib/region-map.js   regionerne på kortet: svage omrids med navn, og popup'en der navngiver regionerne ved et klik
 lib/region-key.js   scopet for en ny region: forslaget ud fra navnet, og de scopes der afvises (rene funktioner, testet i tools/)
+lib/dagi.js         kommunegrænser som udgangspunkt for en region: læser dagi/dagi-kommune.json (rene funktioner, testet i tools/)
 lib/title-node.js den lille animation i mesh-baggrunden
 edit.html, edit.js  region-editoren (Leaflet-Geoman)
 regions.json, cities.json, postnumre/   data
+dagi/             kommunegrænser fra DAGI til editoren (se "Kommunegrænser (DAGI)")
 tools/            dev-server, build af det statiske API, tests, postnummer-import
 ```
 
@@ -52,6 +54,7 @@ tools/            dev-server, build af det statiske API, tests, postnummer-impor
 
 - Tegn nye polygoner med polygon-værktøjet i venstre side (klik punkter, dobbeltklik for at afslutte).
 - Når et polygon er færdigt, vælg **+ Ny region…** (forvalgt) eller den eksisterende region det hører til. En ny region får et navn, og editoren foreslår scopet ud fra det (`Nørre Åby` → `dk-noerre-aaby`). De faste scopes (`eu`, `europe`, `dk`), postnummer-lagene (`dk5`, `dk52`, …) og scopes der allerede findes bliver afvist.
+- Skal regionen følge en kommune, så åbn **Start fra en kommunegrænse** over kortet, vælg kommunen og tryk **Indsæt omrids**. Grænsen bliver sat ind som en ny polygon med kommunens navn som forslag, og du kan rette navn, scope og hjørner bagefter. En region er én polygon, så for en kommune i flere dele (øer, eller to halvdele med et sund imellem) er det den største del der sættes ind; editoren skriver hvor meget der ikke er med.
 - Klik et eksisterende polygon for at ændre dets region-nøgle, eller brug edit-/slet-værktøjet til at justere geometri.
 - Brug **Kopier ændringer** (en tekstblok med de nye, ændrede og slettede entries) eller **Download .geojson** og send resultatet til vedligeholderen via Discord eller mesh'et.
 - Tegningen findes kun i browserfanen. Editoren beder om bekræftelse hvis du er ved at forlade siden med ændringer der ikke er kopieret, downloadet eller sendt.
@@ -72,6 +75,7 @@ På `dk5x`-laget (det 2-cifrede, fx `dk52`) tilføjes desuden nabo-postnumrenes 
 - `lib/flow.js` (`loadDataset`) henter `regions.json` og alle postnummer-filer (ca. 200 KB komprimeret) og bygger datasættet; ved klik på et kort kaldes `scopesForPoint()`. Kortene er Leaflet + MapLibre GL med OpenFreeMap dark vector-tiles (ingen API-nøgle). maplibre-gl-leaflet tegner MapLibre ét zoomniveau under Leaflet, og vejnavne på småveje ligger fra MapLibre-zoom 14 - derfor er `maxZoom` 19, ikke 14; tiles'ene stopper ved 14, men stilen overzoomer dem fint.
 - `lib/region-map.js` tegner alle regioner som svage omrids (navnet vises ved musen) og åbner ved et klik en popup med regionerne på stedet ved navn: de navngivne regioner mindst først, derefter postnummeret. Den øverste er fremhævet på kortet; et tryk på et andet navn fremhæver den i stedet, så overlappende regioner kan skelnes. Navne, størrelser og rækkefølge kommer fra `lib/region-info.js` (rene funktioner uden DOM). Bruges indtil videre af kortet under *Se anbefalingerne*.
 - `edit.js` driver region-editoren på `edit.html` (Leaflet-Geoman). De viste regioner tegnes størst først, så en lille region ligger oven på de store den ligger i og er den musen rammer. Reglerne for en ny regions scope ligger i `lib/region-key.js`.
+- `lib/dagi.js` læser kommunegrænserne i `dagi/dagi-kommune.json` til editorens **Start fra en kommunegrænse**: listen over kommuner, omridset af en kommune (den største del punkt for punkt, enklaver som huller) og hvor meget omridset ikke har med. Filen og modulet hentes først når feltet åbnes. Se **Kommunegrænser (DAGI)**.
 - `tools/chats.js` udleder chat-registret (se **API** nedenfor). Bruges kun af build-scriptet.
 
 ## API
@@ -145,6 +149,12 @@ Scriptet itererer over landsdelene defineret i `LANDSDELE` i toppen af [tools/fe
 
 Default-simplifikation: ~11 m tolerance + 4 decimalers koordinat-præcision. Juster med `--epsilon` og `--precision`.
 
+## Kommunegrænser (DAGI)
+
+`dagi/dagi-kommune.json` er kommunelaget fra DAGI (Danmarks Administrative Geografiske Inddeling), forenklet så linjen højst ligger 60 m fra registrets grænse: 98 kommuner og Christiansø, ca. 130 KB komprimeret. Filen er kopieret uændret fra [CoreScope](https://github.com/dborup/CoreScope) (`cmd/server/dagi/dagi-kommune.json`, bygget af `scripts/build-dagi.py` fra et download hos Datafordeleren); formatet står øverst i [lib/dagi.js](lib/dagi.js), og kilde, generation og licens står i filens eget hoved. Opdatér ved at kopiere en nyere udgave af filen ind - `npm test` kontrollerer at alle kommuner kan læses, og at krediteringen på `edit.html` og her passer til filen.
+
+Kreditering: Indeholder data fra Klimadatastyrelsen, DAGI, november 2026, CC BY 4.0 — data bearbejdet. Licens: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); vilkår: [dataforsyningen.dk/terms](https://dataforsyningen.dk/terms). Resten af repoet er WTFPL (se `LICENSE`), men denne fil og de omrids der kommer fra den skal krediteres. Et omrids der er sat ind fra en kommunegrænse får derfor kilden med ud af editoren: som en kommentarlinje over regionen i **Kopier ændringer** og som `source` i **Download .geojson**. Bliver sådan en region lagt i `regions.json`, skal siden der viser den have samme kreditering.
+
 ## Lokal udvikling
 
 Siden er rene statiske filer, men skal serveres over HTTP (ES-modules og `fetch()` virker ikke fra `file://`). Repoet har sin egen lille dev-server uden afhængigheder ([tools/serve.js](tools/serve.js), kun Node):
@@ -156,7 +166,7 @@ npm start         # serverer repoet på http://localhost:8000 (PORT=3000 npm sta
 Åbn http://localhost:8000 (guiden; `localhost` tæller som sikker kontekst, så Web Serial og Web Bluetooth virker) eller http://localhost:8000/edit.html (editoren). Alt sendes med `Cache-Control: no-cache`, så ændringer i `app.js`, `lib/` eller JSON-filerne slår igennem ved at genindlæse browseren. Der er intet at installere - Node (≥ 20) er det eneste krav:
 
 ```sh
-npm test                    # regressionstest af scope-motoren, chat-registret, kortets regionsnavne, editorens scope-regler og konfiguratorens regler/parsere
+npm test                    # regressionstest af scope-motoren, chat-registret, kortets regionsnavne, editorens scope-regler, kommunegrænserne og konfiguratorens regler/parsere
 npm run build               # bygger det færdige site i _site/, inkl. det statiske API
 node tools/serve.js _site   # serverer build-output, hvis du vil se /api/ lokalt
 ```
