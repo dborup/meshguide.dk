@@ -31,12 +31,16 @@
 
     <details class="editor-dagi" id="dagiPicker">
       <summary>Start fra en kommunegrænse</summary>
-      <p class="muted">Vælg en kommune, så bliver dens grænse sat ind som en ny polygon. Det er et udgangspunkt: du bestemmer selv navn og scope, og du kan flytte hjørnerne bagefter.</p>
+      <p class="muted">Vælg en kommune, så vises dens grænse på kortet. Med <em>Indsæt omrids</em> bliver den sat ind som en ny polygon. Det er et udgangspunkt: du bestemmer selv navn og scope, og du kan flytte hjørnerne bagefter.</p>
       <div class="editor-toolbar">
         <label for="dagiKommune">Kommune</label>
         <select id="dagiKommune" disabled><option value="">Henter kommuner…</option></select>
         <button type="button" id="dagiInsert" disabled>Indsæt omrids</button>
       </div>
+      <fieldset class="editor-dagi-parts" id="dagiParts" hidden>
+        <legend>Kommunen ligger i flere dele. Vælg hvad der skal med:</legend>
+        <div id="dagiPartsList"></div>
+      </fieldset>
       <p class="editor-dagi-note" id="dagiNote" aria-live="polite"></p>
       <p class="muted editor-dagi-credit">Indeholder data fra Klimadatastyrelsen, DAGI, november 2026, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> — data bearbejdet (forenklet, højst 60 m fra registrets grænse; <a href="https://dataforsyningen.dk/terms" target="_blank" rel="noopener">vilkår</a>).</p>
     </details>

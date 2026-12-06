@@ -73,6 +73,8 @@
   const dagiSelect = document.getElementById("dagiKommune");
   const dagiInsert = document.getElementById("dagiInsert");
   const dagiNote = document.getElementById("dagiNote");
+  const dagiParts = document.getElementById("dagiParts");
+  const dagiPartsList = document.getElementById("dagiPartsList");
 
   if (!mapEl || typeof L === "undefined") return;
 
@@ -351,9 +353,11 @@
 
   // --- Start from a kommune outline (DAGI) ---------------------------------
   // The outlines (dagi/dagi-kommune.json, 130 KB compressed) and lib/dagi.js
-  // are only fetched when the picker is opened. An inserted outline then goes
-  // through the same dialogs as a polygon drawn by hand, with the kommune's
-  // name offered as the region's name.
+  // are only fetched when the picker is opened. A chosen kommune is shown on
+  // the map first; a kommune in several pieces also lists its parts of 1 km2
+  // and more, to tick on or off. An inserted outline then goes through the
+  // same dialogs as a polygon drawn by hand, with the kommune's name offered
+  // as the region's name.
   let dagiReady = null;
   function loadDagi() {
     if (!dagiReady) {
@@ -363,9 +367,72 @@
     }
     return dagiReady;
   }
+  // What "Indsæt omrids" would insert, drawn as soon as a kommune is chosen:
+  // its pieces - the ones that will be in the outline solid, the others
+  // dashed - the parts numbered as in the list, and the strips that tie the
+  // chosen parts on. Geoman leaves these layers alone (pmIgnore), and they
+  // are not region layers, so the export never sees them.
+  const dagiPreview = L.featureGroup().addTo(map);
+  const PREVIEW_IN = { pmIgnore: true, interactive: false, color: "#ffffff", weight: 2, opacity: 0.9, fillColor: "#ffffff", fillOpacity: 0.12 };
+  const PREVIEW_OUT = { pmIgnore: true, interactive: false, color: "#ffffff", weight: 1.5, opacity: 0.55, dashArray: "3 6", fillOpacity: 0 };
+  const PREVIEW_STRIP = { pmIgnore: true, interactive: false, color: "#ffffff", weight: 2, opacity: 0.9 };
+
+  function chosenDagiParts() {
+    return [...dagiPartsList.querySelectorAll("input:checked")].map(box => Number(box.value));
+  }
+  function dagiNoteFor(lib, outline) {
+    return [outline.name + ": " + outline.vertexCount + " punkter.", lib.joinedText(outline), lib.leftOutText(outline)]
+      .filter(Boolean).join(" ");
+  }
+  async function drawDagiPreview(fit) {
+    const { asset, lib } = await loadDagi();
+    dagiPreview.clearLayers();
+    if (!dagiPicker.open || !dagiSelect.value) return;
+    const info = lib.kommuneParts(asset, dagiSelect.value);
+    const outline = lib.kommuneOutline(asset, dagiSelect.value, chosenDagiParts());
+    if (!info || !outline) return;
+    const latLngs = rings => L.GeoJSON.coordsToLatLngs(rings, 1);
+    L.polygon(latLngs(info.main.rings), PREVIEW_IN).addTo(dagiPreview);
+    for (const part of info.parts) {
+      L.polygon(latLngs(part.rings), outline.joined.includes(part.id) ? PREVIEW_IN : PREVIEW_OUT)
+        .bindTooltip(String(part.id), { permanent: true, direction: "center", className: "editor-dagi-partno" })
+        .addTo(dagiPreview);
+    }
+    for (const c of outline.connectors) {
+      L.polyline([[c.from[1], c.from[0]], [c.to[1], c.to[0]]], PREVIEW_STRIP).addTo(dagiPreview);
+    }
+    dagiNote.textContent = dagiNoteFor(lib, outline);
+    if (fit) map.fitBounds(dagiPreview.getBounds(), { padding: [20, 20] });
+  }
+  // Another kommune (or none) was chosen in the list: list its parts, all
+  // ticked, and show it.
+  async function dagiKommuneChanged() {
+    dagiPartsList.textContent = "";
+    dagiParts.hidden = true;
+    dagiInsert.disabled = !dagiSelect.value;
+    dagiNote.textContent = "";
+    if (dagiSelect.value) {
+      const { asset, lib } = await loadDagi();
+      const info = lib.kommuneParts(asset, dagiSelect.value);
+      for (const part of info ? info.parts : []) {
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.value = String(part.id);
+        box.checked = true;
+        box.addEventListener("change", () => drawDagiPreview(false));
+        label.append(box, lib.partLabel(part));
+        dagiPartsList.appendChild(label);
+      }
+      dagiParts.hidden = !dagiPartsList.childElementCount;
+    }
+    drawDagiPreview(true);
+  }
+
   if (dagiPicker) {
     dagiPicker.addEventListener("toggle", async () => {
-      if (!dagiPicker.open || !dagiSelect.disabled) return;
+      if (!dagiPicker.open) { dagiPreview.clearLayers(); return; }
+      if (!dagiSelect.disabled) { drawDagiPreview(false); return; }
       try {
         const { asset, lib } = await loadDagi();
         if (!dagiSelect.disabled) return; // opened twice while it was loading
@@ -383,25 +450,31 @@
         dagiNote.textContent = "Kommunegrænserne kunne ikke hentes. Luk feltet og åbn det igen for at prøve en gang til.";
       }
     });
-    dagiSelect.addEventListener("change", () => { dagiInsert.disabled = !dagiSelect.value; });
+    dagiSelect.addEventListener("change", dagiKommuneChanged);
     dagiInsert.addEventListener("click", async () => {
       const { asset, lib } = await loadDagi();
-      const outline = lib.kommuneOutline(asset, dagiSelect.value);
+      const outline = lib.kommuneOutline(asset, dagiSelect.value, chosenDagiParts());
       if (!outline) return;
+      dagiPreview.clearLayers();
       const layer = L.geoJSON({ type: "Feature", properties: {}, geometry: outline.geometry }).getLayers()[0];
       layer.setStyle(styleForKey(null));
       layer.addTo(map);
       map.fitBounds(layer.getBounds(), { padding: [20, 20] });
-      // Said before the dialogs, so the user knows what the outline covers
-      // while naming it.
-      dagiNote.textContent = (outline.name + ": " + outline.vertexCount + " punkter. " + lib.leftOutText(outline)).trim();
+      // The note stays up through the dialogs, so the user knows what the
+      // outline covers while naming it.
+      dagiNote.textContent = dagiNoteFor(lib, outline);
       adoptNewPolygon(layer, {
         name: outline.name,
         done: key => {
-          if (!key) { dagiNote.textContent = ""; return; }
+          if (!key) { drawDagiPreview(false); return; } // cancelled: back to the preview
           // The credit the licence requires follows the outline out of the
           // editor: in the GeoJSON download and in the change block.
           layer.feature.properties.source = lib.sourceNote(outline, asset.credit);
+          // Inserted. The picker is ready for the next kommune; the note stays.
+          dagiSelect.value = "";
+          dagiPartsList.textContent = "";
+          dagiParts.hidden = true;
+          dagiInsert.disabled = true;
         }
       });
     });

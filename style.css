@@ -393,6 +393,36 @@ th { color: var(--muted); font-weight: 600; }
 }
 .editor-dagi .editor-toolbar button { background: var(--panel); }
 .editor-dagi .editor-toolbar button:disabled { opacity: .5; cursor: default; }
+.editor-dagi-parts {
+  margin: .6rem 0 0;
+  padding: .4rem .8rem .5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.editor-dagi-parts legend { padding: 0 .3rem; color: var(--muted); font-size: .9rem; }
+.editor-dagi-parts label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .25rem 0;
+  color: var(--text);
+  font-size: .95rem;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .editor-dagi-parts label { padding: .5rem 0; }
+}
+/* The number of a part on the map preview; matches the list above. */
+.editor-dagi-partno.leaflet-tooltip {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 .45rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+.editor-dagi-partno.leaflet-tooltip::before { display: none; }
 .editor-dagi-note { margin: .6rem 0 0; color: var(--hl); font-size: .9rem; }
 .editor-dagi-note:empty { display: none; }
 .editor-dagi-credit { margin-top: .6rem; font-size: .8rem; }
