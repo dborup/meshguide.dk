@@ -469,6 +469,8 @@ th { color: var(--muted); font-weight: 600; }
   font-size: .9rem;
 }
 .modal .error { color: #e85a5a; min-height: 1.2em; }
+.modal .modal-note { margin: .6rem 0 0; color: var(--hl); font-size: .9rem; }
+.modal .modal-note:empty { display: none; }
 .modal-actions {
   margin-top: 1rem;
   display: flex;

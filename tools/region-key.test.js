@@ -82,4 +82,6 @@ test("regionKeyProblem: dk plus digits belongs to the postal codes", () => {
 test("regionKeyProblem: a key that is already in use is refused", () => {
   assert.match(regionKeyProblem("dk-aarhus", Object.keys(regions)), /findes allerede/);
   assert.match(regionKeyProblem("dk-ny", new Set(["dk-ny"])), /findes allerede/);
+  // ... and the message says how to make the polygon that region's outline instead.
+  assert.match(regionKeyProblem("dk-aarhus", Object.keys(regions)), /vælg regionen på listen/);
 });

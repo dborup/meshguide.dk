@@ -7,17 +7,19 @@
 
   // edit.js is a classic script, so the modules it shares with the guide are
   // loaded with import().
-  let regions, cities, geomAreaM2, regionKeyProblem, suggestRegionKey;
+  let regions, cities, geomAreaM2, regionKeyProblem, suggestRegionKey, assignRegion, dropRegion, regionChanges;
   try {
-    let info, keys;
-    [regions, cities, info, keys] = await Promise.all([
+    let info, keys, changes;
+    [regions, cities, info, keys, changes] = await Promise.all([
       fetchJSON("regions.json"),
       fetchJSON("cities.json"),
       import("./lib/region-info.js"),
-      import("./lib/region-key.js")
+      import("./lib/region-key.js"),
+      import("./lib/region-changes.js")
     ]);
     ({ geomAreaM2 } = info);
     ({ regionKeyProblem, suggestRegionKey } = keys);
+    ({ assignRegion, dropRegion, regionChanges } = changes);
   } catch (e) {
     console.error(e);
     return;
@@ -55,6 +57,7 @@
   const btnEmail = document.getElementById("btnEmail");
   const keyModal = document.getElementById("keyModal");
   const keySelect = document.getElementById("keySelect");
+  const keyNote = document.getElementById("keyNote");
   const keyConfirm = document.getElementById("keyConfirm");
   const keyCancel = document.getElementById("keyCancel");
   const newRegionModal = document.getElementById("newRegionModal");
@@ -134,7 +137,7 @@
     l._origKey = gj.properties && gj.properties.region;
     l._origGeom = JSON.stringify(gj.geometry);
   });
-  const deletedOriginals = [];
+  let deletedOriginals = []; // entries of regions.json that have no polygon any more
 
   // --- Region visibility -------------------------------------------------
   // All drawn region layers are held here regardless of whether they show, so
@@ -152,6 +155,37 @@
 
   function keyOfLayer(l) {
     return l.feature && l.feature.properties && l.feature.properties.region;
+  }
+  // A polygon as lib/region-changes.js sees it.
+  function recordOf(l) {
+    return { layer: l, key: keyOfLayer(l), origKey: l._origKey, origGeom: l._origGeom };
+  }
+  // What giving the polygon `layer` the region `key` means (see assignRegion):
+  // which polygon it replaces, and which entries of regions.json end up
+  // without a polygon. Changes nothing.
+  function regionGift(layer, key) {
+    const records = [...allRegionLayers].map(recordOf);
+    return assignRegion(records.find(r => r.layer === layer) || recordOf(layer), key, records, deletedOriginals);
+  }
+  // Gives the polygon `layer` the region `key`. A region has one outline, so
+  // a polygon that is that region already leaves the editor: the new one
+  // takes its place in regions.json. Returns true when it replaced one.
+  function giveRegion(layer, key) {
+    const gift = regionGift(layer, key);
+    if (gift.replaced) {
+      regionsLayer.removeLayer(gift.replaced.layer);
+      allRegionLayers.delete(gift.replaced.layer);
+    }
+    if (gift.released) {
+      gift.released.layer._origKey = undefined;
+      gift.released.layer._origGeom = undefined;
+    }
+    layer._origKey = gift.origKey;
+    layer._origGeom = gift.origGeom;
+    deletedOriginals = gift.deleted;
+    layer.feature.properties = layer.feature.properties || {};
+    layer.feature.properties.region = key;
+    return !!gift.replaced;
   }
   function currentRegionKeys() {
     const keys = new Set();
@@ -330,15 +364,14 @@
     opts = opts || {};
     // Freshly drawn layers come in without a feature; add one.
     layer.feature = layer.feature || { type: "Feature", properties: {}, geometry: null };
-    promptForKey(null, key => {
+    promptForKey(layer, key => {
       if (!key) {
         regionsLayer.removeLayer(layer);
         map.removeLayer(layer);
         if (opts.done) opts.done(null);
         return;
       }
-      layer.feature.properties = layer.feature.properties || {};
-      layer.feature.properties.region = key;
+      const replaced = giveRegion(layer, key);
       layer.setStyle(styleForKey(key));
       bindLayerTooltip(layer, key);
       allRegionLayers.add(layer);
@@ -346,7 +379,7 @@
       regionsLayer.addLayer(layer);
       rebuildRegionToggles();
       restack();
-      setStatus("Tilfoejet " + key + ".");
+      setStatus(replaced ? "Omridset for " + key + " er erstattet." : "Tilfoejet " + key + ".");
       if (opts.done) opts.done(key);
     }, opts.name);
   }
@@ -503,17 +536,15 @@
     if (!e.propagatedFrom) return;
     if (map.pm.globalEditModeEnabled() || map.pm.globalDrawModeEnabled() || map.pm.globalRemovalModeEnabled()) return;
     const layer = e.propagatedFrom;
-    const currentKey = layer.feature && layer.feature.properties && layer.feature.properties.region;
-    promptForKey(currentKey, key => {
+    promptForKey(layer, key => {
       if (!key) return;
-      layer.feature.properties = layer.feature.properties || {};
-      layer.feature.properties.region = key;
+      const replaced = giveRegion(layer, key);
       layer.setStyle(styleForKey(key));
       bindLayerTooltip(layer, key);
       visibleKeys.add(key);
       applyVisibility();
       rebuildRegionToggles();
-      setStatus("Aendret til " + key + ".");
+      setStatus(replaced ? "Omridset for " + key + " er erstattet." : "Aendret til " + key + ".");
     });
     L.DomEvent.stopPropagation(e);
   });
@@ -529,33 +560,56 @@
       setStatus("By slettet.");
       return;
     }
-    if (l && l._origKey) {
-      deletedOriginals.push({
-        region: l._origKey,
-        geometry: JSON.parse(l._origGeom)
-      });
-    }
+    deletedOriginals = dropRegion(recordOf(l), deletedOriginals);
     if (regionsLayer.hasLayer(l)) regionsLayer.removeLayer(l);
     allRegionLayers.delete(l);
     rebuildRegionToggles();
     setStatus("Slettet.");
   });
 
-  // Key-modal handling.
+  // Key-modal handling: which region the polygon `layer` is to be. A polygon
+  // that is a region already starts on that region; a new one starts on
+  // "+ Ny region…", with `nameOffer` as the name to suggest.
   let keyResolver = null;
+  let keyLayer = null;         // the polygon the dialog is about
   let newRegionNameOffer = ""; // what "+ Ny region…" starts the name on
-  function promptForKey(preselect, cb, nameOffer) {
+  function promptForKey(layer, cb, nameOffer) {
+    const preselect = keyOfLayer(layer);
     keyResolver = cb;
+    keyLayer = layer;
     newRegionNameOffer = nameOffer || "";
     rebuildKeySelect(preselect && (regions[preselect] || proposedRegions[preselect]) ? preselect : null);
     if (!preselect) keySelect.selectedIndex = 0;
+    showKeyNote();
     keyModal.hidden = false;
     keySelect.focus();
   }
+  // Says, before the user confirms, what the chosen region costs: a region
+  // has one outline, so choosing one that has an outline replaces it.
+  function showKeyNote() {
+    const choice = keySelect.value;
+    let note = "", replaces = false;
+    if (choice === NEW_REGION_SENTINEL) {
+      // A name is offered (a kommune) and a region has the scope it would get.
+      const offered = suggestRegionKey(newRegionNameOffer);
+      const there = regions[offered] || proposedRegions[offered];
+      if (there) note = "Der findes allerede en region " + offered + " (" + there.name + "). Skal polygonen være dens nye omrids, så vælg den på listen.";
+    } else {
+      const gift = regionGift(keyLayer, choice);
+      replaces = !!gift.replaced;
+      const lost = gift.deleted.filter(d => !deletedOriginals.includes(d)).map(d => d.region);
+      if (replaces) note = choice + " har allerede et omrids. Det bliver erstattet af denne polygon og forsvinder fra kortet.";
+      if (lost.length) note += (note ? " " : "") + lost.join(", ") + " bliver meldt som slettet.";
+    }
+    keyNote.textContent = note;
+    keyConfirm.textContent = replaces ? "Erstat omrids" : "Gem";
+  }
+  keySelect.addEventListener("change", showKeyNote);
   function resolveKey(key) {
     keyModal.hidden = true;
     const cb = keyResolver;
     keyResolver = null;
+    keyLayer = null;
     if (cb) cb(key);
   }
   function handleKeyConfirm() {
@@ -810,23 +864,13 @@
   }
 
   function collectChanges() {
-    const changes = [];
-    allRegionLayers.forEach(l => {
+    const records = [...allRegionLayers].map(l => {
       const gj = l.toGeoJSON();
-      const key = gj.properties && gj.properties.region;
-      if (!key) return;
-      const currentGeom = JSON.stringify(gj.geometry);
       // `source` is set on an outline inserted from DAGI (see loadDagi).
-      if (!l._origKey) {
-        changes.push(buildChange("NEW", key, gj.geometry, undefined, gj.properties.source));
-      } else if (l._origKey !== key || l._origGeom !== currentGeom) {
-        changes.push(buildChange("MODIFIED", key, gj.geometry, l._origKey, gj.properties.source));
-      }
+      return { ...recordOf(l), geometry: gj.geometry, source: gj.properties && gj.properties.source };
     });
-    deletedOriginals.forEach(d => {
-      changes.push(buildChange("DELETED", d.region, d.geometry));
-    });
-    return changes;
+    return regionChanges(records, deletedOriginals)
+      .map(c => buildChange(c.change, c.region, c.geometry, c.oldRegion, c.source));
   }
 
   function buildChange(change, region, geometry, oldRegion, source) {

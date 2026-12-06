@@ -70,8 +70,9 @@
 <div class="modal-backdrop" id="keyModal" hidden>
   <div class="modal" role="dialog" aria-label="Vælg region for polygon">
     <h3>Hvilken region er dette?</h3>
-    <p class="muted">Er det en ny region, så lad <em>+ Ny region…</em> stå. Hører polygonen til en region der allerede findes, så vælg den på listen.</p>
+    <p class="muted">Er det en ny region, så lad <em>+ Ny region…</em> stå. Skal polygonen være det nye omrids af en region der allerede findes, så vælg regionen på listen.</p>
     <select id="keySelect"></select>
+    <p class="modal-note" id="keyNote" aria-live="polite"></p>
     <div class="modal-actions">
       <button type="button" id="keyCancel">Annuller</button>
       <button type="button" id="keyConfirm" class="primary">Gem</button>
