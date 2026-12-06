@@ -42,7 +42,7 @@
     </div>
 
     <div class="editor-toolbar">
-      <button type="button" id="btnCopy">Kopier GeoJSON</button>
+      <button type="button" id="btnCopy">Kopier ændringer</button>
       <button type="button" id="btnDownload">Download .geojson</button>
       <button type="button" id="btnEmail" class="primary">Send via e-mail</button>
       <span class="editor-status" id="editorStatus" aria-live="polite"></span>
@@ -53,7 +53,7 @@
 <div class="modal-backdrop" id="keyModal" hidden>
   <div class="modal" role="dialog" aria-label="Vælg region for polygon">
     <h3>Hvilken region er dette?</h3>
-    <p class="muted">Vælg den region-nøgle der hører til den polygon du lige har tegnet. Vælg <em>+ Ny region…</em> hvis ingen passer.</p>
+    <p class="muted">Er det en ny region, så lad <em>+ Ny region…</em> stå. Hører polygonen til en region der allerede findes, så vælg den på listen.</p>
     <select id="keySelect"></select>
     <div class="modal-actions">
       <button type="button" id="keyCancel">Annuller</button>
@@ -65,11 +65,11 @@
 <div class="modal-backdrop" id="newRegionModal" hidden>
   <div class="modal" role="dialog" aria-label="Definer ny region">
     <h3>Ny region</h3>
-    <p class="muted">Giv den nye region et scope og et navn.</p>
-    <label for="newRegionKey">Scope</label>
-    <input type="text" id="newRegionKey" maxlength="32" placeholder="eksempel" autocomplete="off">
+    <p class="muted">Giv den nye region et navn. Scopet er det navn repeatere og apps bruger for regionen; vi foreslår et ud fra navnet, og du kan rette det.</p>
     <label for="newRegionName">Navn</label>
-    <input type="text" id="newRegionName" maxlength="80" placeholder="Eksempelby">
+    <input type="text" id="newRegionName" maxlength="80" placeholder="fx Horsens">
+    <label for="newRegionKey">Scope</label>
+    <input type="text" id="newRegionKey" maxlength="32" placeholder="fx dk-horsens" autocomplete="off">
     <p class="muted error" id="newRegionError" aria-live="polite"></p>
     <div class="modal-actions">
       <button type="button" id="newRegionCancel">Annuller</button>

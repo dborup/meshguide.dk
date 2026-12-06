@@ -39,6 +39,7 @@ lib/checks.js     reglerne: anbefalingerne og de præcise kommandoer (rene funkt
 lib/scopes.js     scope-motoren: hit-test, nabo-udledning, scope-hierarki, region def-linjer
 lib/region-info.js  regionernes navne og størrelser til kortet (rene funktioner, testet i tools/)
 lib/region-map.js   regionerne på kortet: svage omrids med navn, og popup'en der navngiver regionerne ved et klik
+lib/region-key.js   scopet for en ny region: forslaget ud fra navnet, og de scopes der afvises (rene funktioner, testet i tools/)
 lib/title-node.js den lille animation i mesh-baggrunden
 edit.html, edit.js  region-editoren (Leaflet-Geoman)
 regions.json, cities.json, postnumre/   data
@@ -50,9 +51,10 @@ tools/            dev-server, build af det statiske API, tests, postnummer-impor
 Åbn `edit.html` i en browser. Det er en in-page region-editor:
 
 - Tegn nye polygoner med polygon-værktøjet i venstre side (klik punkter, dobbeltklik for at afslutte).
-- Når et polygon er færdigt, vælg hvilken `dk-xx`-region det hører til.
+- Når et polygon er færdigt, vælg **+ Ny region…** (forvalgt) eller den eksisterende region det hører til. En ny region får et navn, og editoren foreslår scopet ud fra det (`Nørre Åby` → `dk-noerre-aaby`). De faste scopes (`eu`, `europe`, `dk`), postnummer-lagene (`dk5`, `dk52`, …) og scopes der allerede findes bliver afvist.
 - Klik et eksisterende polygon for at ændre dets region-nøgle, eller brug edit-/slet-værktøjet til at justere geometri.
-- Brug **Kopier GeoJSON** eller **Download .geojson** og send resultatet til vedligeholderen via Discord eller mesh'et.
+- Brug **Kopier ændringer** (en tekstblok med de nye, ændrede og slettede entries) eller **Download .geojson** og send resultatet til vedligeholderen via Discord eller mesh'et.
+- Tegningen findes kun i browserfanen. Editoren beder om bekræftelse hvis du er ved at forlade siden med ændringer der ikke er kopieret, downloadet eller sendt.
 
 ## Kortets opbygning
 
@@ -69,7 +71,7 @@ På `dk5x`-laget (det 2-cifrede, fx `dk52`) tilføjes desuden nabo-postnumrenes 
 - `lib/scopes.js` er scope-motoren og den eneste kilde til reglerne: hit-test, nabo-udledning, scope-hierarki og `region def`-linjer (≤ 160 bytes pr. linje). Rene funktioner uden DOM eller netværk - samme modul bruges af browseren og af build-scriptet. Ændres en regel (`NEIGHBOR_DIST_M`, lag-konventionen, `regionDefLines`), ændres den *her*.
 - `lib/flow.js` (`loadDataset`) henter `regions.json` og alle postnummer-filer (ca. 200 KB komprimeret) og bygger datasættet; ved klik på et kort kaldes `scopesForPoint()`. Kortene er Leaflet + MapLibre GL med OpenFreeMap dark vector-tiles (ingen API-nøgle). maplibre-gl-leaflet tegner MapLibre ét zoomniveau under Leaflet, og vejnavne på småveje ligger fra MapLibre-zoom 14 - derfor er `maxZoom` 19, ikke 14; tiles'ene stopper ved 14, men stilen overzoomer dem fint.
 - `lib/region-map.js` tegner alle regioner som svage omrids (navnet vises ved musen) og åbner ved et klik en popup med regionerne på stedet ved navn: de navngivne regioner mindst først, derefter postnummeret. Den øverste er fremhævet på kortet; et tryk på et andet navn fremhæver den i stedet, så overlappende regioner kan skelnes. Navne, størrelser og rækkefølge kommer fra `lib/region-info.js` (rene funktioner uden DOM). Bruges indtil videre af kortet under *Se anbefalingerne*.
-- `edit.js` driver region-editoren på `edit.html` (Leaflet-Geoman).
+- `edit.js` driver region-editoren på `edit.html` (Leaflet-Geoman). De viste regioner tegnes størst først, så en lille region ligger oven på de store den ligger i og er den musen rammer. Reglerne for en ny regions scope ligger i `lib/region-key.js`.
 - `tools/chats.js` udleder chat-registret (se **API** nedenfor). Bruges kun af build-scriptet.
 
 ## API
@@ -154,7 +156,7 @@ npm start         # serverer repoet på http://localhost:8000 (PORT=3000 npm sta
 Åbn http://localhost:8000 (guiden; `localhost` tæller som sikker kontekst, så Web Serial og Web Bluetooth virker) eller http://localhost:8000/edit.html (editoren). Alt sendes med `Cache-Control: no-cache`, så ændringer i `app.js`, `lib/` eller JSON-filerne slår igennem ved at genindlæse browseren. Der er intet at installere - Node (≥ 20) er det eneste krav:
 
 ```sh
-npm test                    # regressionstest af scope-motoren, chat-registret, kortets regionsnavne og konfiguratorens regler/parsere
+npm test                    # regressionstest af scope-motoren, chat-registret, kortets regionsnavne, editorens scope-regler og konfiguratorens regler/parsere
 npm run build               # bygger det færdige site i _site/, inkl. det statiske API
 node tools/serve.js _site   # serverer build-output, hvis du vil se /api/ lokalt
 ```

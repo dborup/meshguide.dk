@@ -5,12 +5,19 @@
     return r.json();
   }
 
-  let regions, cities;
+  // edit.js is a classic script, so the modules it shares with the guide are
+  // loaded with import().
+  let regions, cities, geomAreaM2, regionKeyProblem, suggestRegionKey;
   try {
-    [regions, cities] = await Promise.all([
+    let info, keys;
+    [regions, cities, info, keys] = await Promise.all([
       fetchJSON("regions.json"),
-      fetchJSON("cities.json")
+      fetchJSON("cities.json"),
+      import("./lib/region-info.js"),
+      import("./lib/region-key.js")
     ]);
+    ({ geomAreaM2 } = info);
+    ({ regionKeyProblem, suggestRegionKey } = keys);
   } catch (e) {
     console.error(e);
     return;
@@ -71,6 +78,13 @@
 
   function rebuildKeySelect(selected) {
     keySelect.innerHTML = "";
+    // First, and what a freshly drawn polygon starts on: a new polygon is far
+    // more often a new region than a part of an existing one, and with an
+    // existing region on top a quick Enter put it under that region.
+    const newOpt = document.createElement("option");
+    newOpt.value = NEW_REGION_SENTINEL;
+    newOpt.textContent = "+ Ny region…";
+    keySelect.appendChild(newOpt);
     Object.keys(regions).forEach(k => {
       const opt = document.createElement("option");
       opt.value = k;
@@ -83,10 +97,6 @@
       opt.textContent = k + " — " + proposedRegions[k].name + " (ny)";
       keySelect.appendChild(opt);
     });
-    const newOpt = document.createElement("option");
-    newOpt.value = NEW_REGION_SENTINEL;
-    newOpt.textContent = "+ Ny region…";
-    keySelect.appendChild(newOpt);
     if (selected) keySelect.value = selected;
   }
   rebuildKeySelect();
@@ -150,6 +160,16 @@
       if (show && !inGroup) regionsLayer.addLayer(l);
       else if (!show && inGroup) regionsLayer.removeLayer(l);
     });
+    restack();
+  }
+  // Draws the shown regions largest first, so a small region lies on top of
+  // the large ones it is in and is the one the pointer finds (tooltip, click,
+  // edit). Without this Jylland covers Århus.
+  function restack() {
+    const shown = [];
+    regionsLayer.eachLayer(l => shown.push([geomAreaM2(l.toGeoJSON().geometry), l]));
+    shown.sort((a, b) => b[0] - a[0]);
+    for (const [, l] of shown) l.bringToFront();
   }
   function setKeyVisible(key, visible) {
     if (visible) visibleKeys.add(key); else visibleKeys.delete(key);
@@ -309,9 +329,13 @@
       visibleKeys.add(key);
       regionsLayer.addLayer(layer);
       rebuildRegionToggles();
+      restack();
       setStatus("Tilfoejet " + key + ".");
     });
   });
+
+  // A reshaped polygon may have changed place in the size order.
+  map.on("pm:globaleditmodetoggled", e => { if (!e.enabled) restack(); });
 
   // Click an existing city marker to edit its metadata.
   citiesLayer.on("click", e => {
@@ -405,13 +429,19 @@
   });
 
   // New-region modal handling.
+  // The scope follows the name (Nørre Åby -> dk-noerre-aaby) until the user
+  // writes one of their own; emptying the field hands it back to the name.
+  let nrKeyEdited = false;
   function openNewRegionModal() {
     nrKey.value = "";
     nrName.value = "";
     nrError.textContent = "";
+    nrKeyEdited = false;
     newRegionModal.hidden = false;
-    nrKey.focus();
+    nrName.focus();
   }
+  nrName.addEventListener("input", () => { if (!nrKeyEdited) nrKey.value = suggestRegionKey(nrName.value); });
+  nrKey.addEventListener("input", () => { nrKeyEdited = nrKey.value.trim() !== ""; });
   function closeNewRegionModal(savedKey) {
     newRegionModal.hidden = true;
     if (savedKey) {
@@ -425,15 +455,9 @@
   function submitNewRegion() {
     const key = nrKey.value.trim().toLowerCase();
     const name = nrName.value.trim();
-    if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(key)) {
-      nrError.textContent = "Nøglen må kun indeholde små bogstaver, tal og bindestreger.";
-      return;
-    }
-    if (regions[key] || proposedRegions[key]) {
-      nrError.textContent = "Nøglen findes allerede.";
-      return;
-    }
     if (!name) { nrError.textContent = "Navn er påkrævet."; return; }
+    const problem = regionKeyProblem(key, [...Object.keys(regions), ...Object.keys(proposedRegions)]);
+    if (problem) { nrError.textContent = problem; return; }
     proposedRegions[key] = { name };
     closeNewRegionModal(key);
   }
@@ -555,6 +579,18 @@
     return [rSec, cSec].filter(Boolean).join("\n");
   }
 
+  // The drawing only lives in this page: a reload, the link back to the front
+  // page or a closed tab throws it away. So the browser is asked to confirm
+  // leaving while there are changes that have not been copied, downloaded or
+  // mailed (`exported` is the change block as it was last handed over).
+  let exported = "";
+  window.addEventListener("beforeunload", e => {
+    const block = buildChangeBlock();
+    if (!block || block === exported) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+
   btnCopy.addEventListener("click", async () => {
     const text = buildChangeBlock();
     if (!text) { setStatus("Ingen ændringer at kopiere."); return; }
@@ -564,6 +600,7 @@
     } catch (err) {
       window.prompt("Kopier manuelt:", text);
     }
+    exported = text;
   });
   btnEmail.addEventListener("click", async () => {
     const body = buildChangeBlock();
@@ -583,8 +620,10 @@
       setStatus("Indhold kopieret — indsæt i e-mailen med Ctrl+V.");
     } catch (err) {
       window.prompt("Kopier dette og indsæt i din e-mail til thomas@twinoak.dk:", body);
+      exported = body;
       return;
     }
+    exported = body; // before the mailto: navigation below, which must not ask
     const placeholder = "(indsæt indholdet fra udklipsholderen her med Ctrl+V)";
     window.location.href = "mailto:thomas@twinoak.dk?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(placeholder);
   });
@@ -676,6 +715,7 @@
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    exported = buildChangeBlock();
     setStatus("Downloaded " + fc.features.length + " features.");
   });
 
